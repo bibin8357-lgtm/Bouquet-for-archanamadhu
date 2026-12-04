@@ -65,15 +65,18 @@
     }
     .go-btn {
       margin-top: 24px;
-      padding: 12px 26px;
-      border-radius: 999px;
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
       border: 1.5px solid rgba(244, 213, 166, 0.75);
       background: rgba(244, 213, 166, 0.12);
       color: #eef4f6;
-      font-family: 'Caveat', cursive;
-      font-size: 23px;
-      font-weight: 600;
-      letter-spacing: 0.03em;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 24px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       cursor: pointer;
       opacity: 0;
       animation: fadeUp 0.8s ease 0.7s forwards;
@@ -82,7 +85,7 @@
     .go-btn:hover, .go-btn:active {
       background: rgba(244, 213, 166, 0.26);
       box-shadow: 0 0 22px rgba(244, 213, 166, 0.4);
-      transform: scale(1.04);
+      transform: scale(1.06);
     }
 
     @keyframes fadeUp {
@@ -209,7 +212,7 @@
   <div id="open-page" class="screen">
     <div class="greet-main">Heyy Archanamadhuu</div>
     <div class="greet-sub">How are youu?</div>
-    <button id="open-image-btn" class="go-btn" type="button">&rarr;</button>
+    <button id="open-image-btn" class="go-btn" type="button" aria-label="Continue">&rarr;</button>
   </div>
 
   <!-- Letter Screen -->
@@ -329,17 +332,18 @@
           vColor = vividColor * sphereGlow;
           vAlpha = uTime < gatherDelay ? 0.0 : (0.32 + frontLight * 0.68);
         } else {
-          // Phase 2: Particles blast and run fast in every direction for 2 seconds (120 frames), then slowly form the image
+          // Phase 2: Slowly start blasting -> accelerate into a fast outward blast -> slowly form the image
           float sinceBlast = max(0.0, uTime - uBlastTime);
-          float runDuration = 120.0; // ~2.0 seconds of fast outward scattering
-          float settleDuration = 280.0 + aSeed * 90.0; // slow-motion pull into the portrait
+          float blastDuration = 120.0; // ~2.0s total blast: slow start, fast surge
+          float settleDuration = 290.0 + aSeed * 90.0; // slow-motion pull into the image
 
-          // Fast initial launch that keeps flying outward throughout the 2-second burst window
-          float runProg = clamp(sinceBlast / runDuration, 0.0, 1.0);
-          float fastRun = 1.0 - pow(1.0 - runProg, 2.2);
+          float bProg = clamp(sinceBlast / blastDuration, 0.0, 1.0);
+          // Ease-in-out curve: starts slowly (bProg^2.8), surges fast in the middle/end
+          float slowStartFastSurge = bProg < 0.45
+            ? (pow(bProg / 0.45, 2.8) * 0.22)
+            : (0.22 + (1.0 - pow(1.0 - (bProg - 0.45) / 0.55, 1.8)) * 0.78);
 
-          // Portrait formation starts right as the 2-second run finishes
-          float mProg = clamp((sinceBlast - runDuration) / settleDuration, 0.0, 1.0);
+          float mProg = clamp((sinceBlast - blastDuration) / settleDuration, 0.0, 1.0);
           float smoothM = mProg * mProg * (3.0 - 2.0 * mProg);
 
           vec2 center = uRes * 0.5;
@@ -349,20 +353,17 @@
             : vec2(cos(aSeed * 62.83), sin(aSeed * 62.83));
           vec2 blastDir = normalize(mix(radial2D, rotNormal.xy, 0.65) + vec2(cos(aSeed * 125.66), sin(aSeed * 125.66)) * 0.35);
 
-          // Speed varies per particle so they streak across the entire screen in every direction
           float maxReach = max(uRes.x, uRes.y) * (0.55 + 0.95 * fract(aSeed * 13.7));
-          vec2 runningPos = spherePos + blastDir * (maxReach * fastRun);
+          vec2 runningPos = spherePos + blastDir * (maxReach * slowStartFastSurge);
 
-          // Wrap particles softly inside screen bounds during the 2-second run so the screen stays alive with fast-moving sparks
           vec2 margin = vec2(40.0);
           vec2 span = uRes + margin * 2.0;
           vec2 wrappedRunPos = mod(runningPos + margin, span) - margin;
-          vec2 scatteredPos = mix(runningPos, wrappedRunPos, clamp(runProg * 1.15, 0.0, 1.0));
+          vec2 scatteredPos = mix(runningPos, wrappedRunPos, clamp(bProg * 1.15, 0.0, 1.0));
 
           pos = mix(scatteredPos, aTarget, smoothM);
 
-          // Gentle swirl as particles decelerate from the 2-second run and gather into the portrait
-          float swirlStrength = sin(mProg * 3.14159) * 36.0 * (0.35 + 0.65 * aSeed);
+          float swirlStrength = sin(mProg * 3.14159) * 34.0 * (0.35 + 0.65 * aSeed);
           vec2 tangent = vec2(-blastDir.y, blastDir.x);
           pos += tangent * swirlStrength * 0.35;
 
@@ -380,11 +381,12 @@
             }
           }
 
-          float blastFlash = exp(-sinceBlast * 0.03) * 0.9;
+          // Glow builds up as the fast blast surges, then fades into the image
+          float surgeGlow = smoothstep(0.25, 0.95, bProg) * (1.0 - smoothM) * 0.95;
           float starPulse = pow(max(0.0, sin(uTime * 0.024 + aSeed * 94.24)), 4.0);
           float twinkle = aDust > 0.5 ? (0.85 + 0.5 * starPulse) : (0.96 + 0.1 * sin(uTime * 0.018 + aSeed * 62.83));
-          vColor = aColor * (twinkle * 1.18 + blastFlash);
-          sizeMult = 1.0 + blastFlash * 0.55;
+          vColor = aColor * (twinkle * 1.18 + surgeGlow);
+          sizeMult = 1.0 + surgeGlow * 0.45;
           vAlpha = aDust > 0.5 ? clamp(0.55 + 0.42 * starPulse, 0.0, 0.98) : 0.95;
         }
 
