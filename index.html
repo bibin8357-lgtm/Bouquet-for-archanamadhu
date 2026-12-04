@@ -35,7 +35,7 @@
       text-align: center;
       padding: 24px;
       gap: 14px;
-      transition: opacity 0.9s ease;
+      transition: opacity 0.55s ease;
     }
     .screen.fade-out {
       opacity: 0;
@@ -53,7 +53,7 @@
       letter-spacing: 0.02em;
       color: #f4d5a6;
       text-shadow: 0 0 18px rgba(244, 213, 166, 0.35);
-      animation: fadeUp 0.8s ease forwards;
+      animation: fadeUp 0.65s ease forwards;
     }
     .greet-sub {
       font-family: 'Indie Flower', cursive;
@@ -61,7 +61,7 @@
       font-weight: 400;
       color: #e4e8ec;
       opacity: 0;
-      animation: fadeUp 0.8s ease 0.35s forwards;
+      animation: fadeUp 0.65s ease 0.25s forwards;
     }
     .go-btn {
       margin-top: 24px;
@@ -79,7 +79,7 @@
       justify-content: center;
       cursor: pointer;
       opacity: 0;
-      animation: fadeUp 0.8s ease 0.7s forwards;
+      animation: fadeUp 0.65s ease 0.5s forwards;
       transition: background 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
     }
     .go-btn:hover, .go-btn:active {
@@ -192,8 +192,8 @@
       text-shadow: 0 0 18px rgba(244, 213, 166, 0.4);
       pointer-events: none;
       opacity: 0;
-      transition: opacity 0.6s ease;
-      animation: hintPulse 2.4s infinite ease-in-out;
+      transition: opacity 0.45s ease;
+      animation: hintPulse 2s infinite ease-in-out;
     }
     #sphere-hint.visible {
       opacity: 1;
@@ -245,7 +245,8 @@
 
   <script>
     const IMAGE_SRC = "black.png";
-    const MAX_DOTS = 95000;
+    // Balanced particle count so mobile Safari/Chrome stays locked at 60fps
+    const MAX_DOTS = 55000;
 
     const canvas = document.getElementById("c");
     const gl = canvas.getContext("webgl", { alpha: false, antialias: false });
@@ -260,15 +261,16 @@
     let dotCount = 0;
     let pointer = { x: -9999, y: -9999, active: false };
     let blasted = false;
-    let blastTime = -1;
+    let blastTimeSec = -1;
     let hintShown = false;
+    let startTimeMs = 0;
 
     openImageBtn.addEventListener("click", () => {
       openPage.classList.add("fade-out");
       setTimeout(() => {
         openPage.classList.add("hidden");
         touchPage.classList.remove("hidden");
-      }, 650);
+      }, 450);
     });
 
     const vsSource = `
@@ -281,9 +283,9 @@
       attribute float aSize;
 
       uniform vec2 uRes;
-      uniform float uTime;
-      uniform float uGatherEnd;
-      uniform float uBlastTime;
+      uniform float uTime;       // elapsed time in real seconds
+      uniform float uGatherEnd;  // real seconds to gather into sphere
+      uniform float uBlastTime;  // real second when sphere was touched
       uniform float uRotY;
       uniform float uTiltX;
       uniform float uSphereRadius;
@@ -294,7 +296,7 @@
       varying float vAlpha;
 
       void main() {
-        float gatherDelay = aSeed * 75.0;
+        float gatherDelay = aSeed * 0.45;
 
         float cy = cos(uRotY), sy = sin(uRotY);
         float cx = cos(uTiltX), sx = sin(uTiltX);
@@ -321,9 +323,9 @@
         vec2 pos;
         float sizeMult = 1.0;
 
-        // Phase 1: Gather into sphere and rotate until she touches it
+        // Phase 1: Crisp 1.2s gather into 3D rotating sphere
         if (uBlastTime < 0.0) {
-          float gProg = clamp((uTime - gatherDelay) / max(1.0, uGatherEnd - gatherDelay), 0.0, 1.0);
+          float gProg = clamp((uTime - gatherDelay) / max(0.05, uGatherEnd - gatherDelay), 0.0, 1.0);
           float smoothG = gProg * gProg * (3.0 - 2.0 * gProg);
           pos = mix(aStart, spherePos, smoothG);
           sizeMult = mix(0.85, clamp(persp * (0.78 + frontLight * 0.42), 0.55, 1.35), smoothG);
@@ -332,17 +334,17 @@
           vColor = vividColor * sphereGlow;
           vAlpha = uTime < gatherDelay ? 0.0 : (0.32 + frontLight * 0.68);
         } else {
-          // Phase 2: Slowly start blasting -> fast outward blast -> slowly arrange into the image
+          // Phase 2: Real-time slow start -> fast outward blast (0.85s) -> smooth form into image (2.4s)
           float sinceBlast = max(0.0, uTime - uBlastTime);
-          float blastDuration = 95.0; // slow start -> fast outward blast
-          float settleStart = 68.0; // begins pulling into the image right after the fast blast
-          float settleDuration = 260.0 + aSeed * 80.0; // slow, smooth formation into the image
+          float blastDuration = 0.85;
+          float settleStart = 0.55;
+          float settleDuration = 2.35 + aSeed * 0.55;
 
           float bProg = clamp(sinceBlast / blastDuration, 0.0, 1.0);
-          // Starts slowly (bProg^3), then surges fast outward
-          float slowStartFastBlast = bProg < 0.45
-            ? (pow(bProg / 0.45, 3.0) * 0.2)
-            : (0.2 + (1.0 - pow(1.0 - (bProg - 0.45) / 0.55, 1.7)) * 0.8);
+          // Starts gently (first ~0.3s), then surges fast outward
+          float slowStartFastBlast = bProg < 0.35
+            ? (pow(bProg / 0.35, 2.4) * 0.18)
+            : (0.18 + (1.0 - pow(1.0 - (bProg - 0.35) / 0.65, 1.8)) * 0.82);
 
           float mProg = clamp((sinceBlast - settleStart) / settleDuration, 0.0, 1.0);
           float smoothM = mProg * mProg * (3.0 - 2.0 * mProg);
@@ -354,17 +356,17 @@
             : vec2(cos(aSeed * 62.83), sin(aSeed * 62.83));
           vec2 blastDir = normalize(mix(radial2D, rotNormal.xy, 0.65) + vec2(cos(aSeed * 125.66), sin(aSeed * 125.66)) * 0.3);
 
-          float blastReach = max(uRes.x, uRes.y) * (0.45 + 0.75 * aSeed);
+          float blastReach = max(uRes.x, uRes.y) * (0.42 + 0.68 * aSeed);
           vec2 blastedPos = spherePos + blastDir * (blastReach * slowStartFastBlast * (1.0 - smoothM));
 
           pos = mix(blastedPos, aTarget, smoothM);
 
-          float swirlStrength = sin(mProg * 3.14159) * 24.0 * (0.35 + 0.65 * aSeed);
+          float swirlStrength = sin(mProg * 3.14159) * 20.0 * (0.35 + 0.65 * aSeed);
           vec2 tangent = vec2(-blastDir.y, blastDir.x);
           pos += tangent * swirlStrength * 0.3;
 
           if (aDust > 0.5) {
-            float floatAngle = uTime * 0.011 + aSeed * 62.83;
+            float floatAngle = uTime * 1.1 + aSeed * 62.83;
             pos += vec2(cos(floatAngle), sin(floatAngle * 1.25)) * (3.5 * smoothM);
           }
 
@@ -377,11 +379,11 @@
             }
           }
 
-          float surgeGlow = smoothstep(0.25, 0.95, bProg) * (1.0 - smoothM) * 0.9;
-          float starPulse = pow(max(0.0, sin(uTime * 0.024 + aSeed * 94.24)), 4.0);
-          float twinkle = aDust > 0.5 ? (0.85 + 0.5 * starPulse) : (0.96 + 0.1 * sin(uTime * 0.018 + aSeed * 62.83));
+          float surgeGlow = smoothstep(0.2, 0.9, bProg) * (1.0 - smoothM) * 0.85;
+          float starPulse = pow(max(0.0, sin(uTime * 2.2 + aSeed * 94.24)), 4.0);
+          float twinkle = aDust > 0.5 ? (0.85 + 0.5 * starPulse) : (0.96 + 0.1 * sin(uTime * 1.6 + aSeed * 62.83));
           vColor = aColor * (twinkle * 1.18 + surgeGlow);
-          sizeMult = 1.0 + surgeGlow * 0.45;
+          sizeMult = 1.0 + surgeGlow * 0.4;
           vAlpha = aDust > 0.5 ? clamp(0.55 + 0.42 * starPulse, 0.0, 0.98) : 0.95;
         }
 
@@ -391,7 +393,7 @@
         );
 
         gl_Position = vec4(clip, 0.0, 1.0);
-        gl_PointSize = clamp(aSize * sizeMult, 1.2, 5.4);
+        gl_PointSize = clamp(aSize * sizeMult, 1.4, 5.6);
       }
     `;
 
@@ -466,7 +468,7 @@
     };
 
     function buildParticles() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
       const w = window.innerWidth;
       const h = window.innerHeight;
       canvas.width = Math.floor(w * dpr);
@@ -486,9 +488,9 @@
       const startX = (w - drawW) / 2;
       const startY = (h - drawH) / 2;
 
-      const sampleW = Math.min(240, Math.max(140, Math.round(drawW / 1.8)));
+      const sampleW = Math.min(200, Math.max(130, Math.round(drawW / 2.1)));
       const stepPx = drawW / sampleW;
-      const sampleH = Math.max(100, Math.round(sampleW / imgAspect));
+      const sampleH = Math.max(95, Math.round(sampleW / imgAspect));
 
       const temp = document.createElement("canvas");
       temp.width = sampleW;
@@ -536,7 +538,7 @@
             g: Math.min(1, g * boost + 0.04),
             b: Math.min(1, b * boost + 0.02),
             isDust: 0.0,
-            size: (1.25 + lum * 0.95) * dpr
+            size: (1.45 + lum * 1.05) * dpr
           });
 
           if ((edge > 0.2 || lum > 0.32) && Math.random() < 0.055) {
@@ -552,7 +554,7 @@
                 g: 0.9,
                 b: 0.68,
                 isDust: 1.0,
-                size: (1.2 + Math.random() * 1.1) * dpr
+                size: (1.35 + Math.random() * 1.15) * dpr
               });
             }
           }
@@ -634,29 +636,31 @@
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
-    let t = 0;
-    const GATHER_END = 150;
+    const GATHER_END_SEC = 1.25;
+    let elapsedSec = 0;
 
-    function render() {
-      t++;
+    function render(now) {
+      if (!startTimeMs) startTimeMs = now;
+      elapsedSec = (now - startTimeMs) * 0.001;
+
       gl.clearColor(0.0, 0.0, 0.0, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT);
 
-      if (!blasted && !hintShown && t > GATHER_END * 0.75) {
+      if (!blasted && !hintShown && elapsedSec > GATHER_END_SEC * 0.7) {
         hintShown = true;
         sphereHint.classList.remove("hidden");
         requestAnimationFrame(() => sphereHint.classList.add("visible"));
       }
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
       const sphereRadius = Math.min(canvas.width, canvas.height) * 0.38;
-      const rotY = t * (blasted ? 0.004 : 0.012);
+      const rotY = elapsedSec * (blasted ? 0.35 : 1.05);
       const tiltX = 0.34;
 
       gl.uniform2f(locs.uRes, canvas.width, canvas.height);
-      gl.uniform1f(locs.uTime, t);
-      gl.uniform1f(locs.uGatherEnd, GATHER_END);
-      gl.uniform1f(locs.uBlastTime, blastTime);
+      gl.uniform1f(locs.uTime, elapsedSec);
+      gl.uniform1f(locs.uGatherEnd, GATHER_END_SEC);
+      gl.uniform1f(locs.uBlastTime, blastTimeSec);
       gl.uniform1f(locs.uRotY, rotY);
       gl.uniform1f(locs.uTiltX, tiltX);
       gl.uniform1f(locs.uSphereRadius, sphereRadius);
@@ -677,7 +681,7 @@
       const dy = e.clientY - cy;
       if (Math.hypot(dx, dy) <= hitRadius) {
         blasted = true;
-        blastTime = t;
+        blastTimeSec = elapsedSec;
         sphereHint.classList.remove("visible");
         sphereHint.classList.add("hidden");
       }
@@ -696,8 +700,8 @@
         touchPage.classList.add("fade-out");
         setTimeout(() => {
           touchPage.classList.add("hidden");
-        }, 650);
-        render();
+        }, 450);
+        requestAnimationFrame(render);
       }
     });
 
