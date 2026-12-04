@@ -179,7 +179,6 @@
         float radialDist = length(vec2(x1, y2)) / max(1.0, uSphereRadius);
         float rimGlow = pow(clamp(radialDist, 0.0, 1.0), 3.0) * 0.45;
 
-        // Lift dark/low-saturation image colors slightly so the rotating sphere looks vibrant
         float maxCh = max(aColor.r, max(aColor.g, aColor.b));
         vec3 vividColor = maxCh < 0.25
           ? mix(aColor * 2.2 + vec3(0.14, 0.11, 0.09), aColor * 1.6, maxCh / 0.25)
@@ -312,36 +311,29 @@
       canvas.height = Math.floor(h * dpr);
       gl.viewport(0, 0, canvas.width, canvas.height);
 
-      // Exact 9:16 portrait frame (width : height = 9 : 16) centered on screen
-      const targetRatio = 9 / 16;
-      let drawH = h * 0.86;
-      let drawW = drawH * targetRatio;
-      if (drawW > w * 0.92) {
-        drawW = w * 0.92;
-        drawH = drawW / targetRatio;
+      // Preserve exact original image aspect ratio with zero cropping or distortion
+      const natW = img.naturalWidth || img.width;
+      const natH = img.naturalHeight || img.height;
+      const imgAspect = natW / natH;
+
+      let drawW = w * 0.92;
+      let drawH = drawW / imgAspect;
+      if (drawH > h * 0.85) {
+        drawH = h * 0.85;
+        drawW = drawH * imgAspect;
       }
       const startX = (w - drawW) / 2;
       const startY = (h - drawH) / 2;
 
-      const imgAspect = img.width / img.height;
-      let srcX = 0, srcY = 0, srcW = img.width, srcH = img.height;
-      if (imgAspect > targetRatio) {
-        srcW = img.height * targetRatio;
-        srcX = (img.width - srcW) / 2;
-      } else if (imgAspect < targetRatio) {
-        srcH = img.width / targetRatio;
-        srcY = (img.height - srcH) * 0.25;
-      }
-
-      const sampleW = Math.min(200, Math.max(120, Math.round(drawW / 1.8)));
+      const sampleW = Math.min(240, Math.max(140, Math.round(drawW / 1.8)));
       const stepPx = drawW / sampleW;
-      const sampleH = Math.round(sampleW / targetRatio);
+      const sampleH = Math.max(100, Math.round(sampleW / imgAspect));
 
       const temp = document.createElement("canvas");
       temp.width = sampleW;
       temp.height = sampleH;
       const tctx = temp.getContext("2d");
-      tctx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, sampleW, sampleH);
+      tctx.drawImage(img, 0, 0, natW, natH, 0, 0, sampleW, sampleH);
       const px = tctx.getImageData(0, 0, sampleW, sampleH).data;
 
       const lumMap = new Float32Array(sampleW * sampleH);
