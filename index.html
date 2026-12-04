@@ -245,7 +245,6 @@
 
   <script>
     const IMAGE_SRC = "black.png";
-    // Balanced particle count so mobile Safari/Chrome stays locked at 60fps
     const MAX_DOTS = 55000;
 
     const canvas = document.getElementById("c");
@@ -283,9 +282,9 @@
       attribute float aSize;
 
       uniform vec2 uRes;
-      uniform float uTime;       // elapsed time in real seconds
-      uniform float uGatherEnd;  // real seconds to gather into sphere
-      uniform float uBlastTime;  // real second when sphere was touched
+      uniform float uTime;
+      uniform float uGatherEnd;
+      uniform float uBlastTime;
       uniform float uRotY;
       uniform float uTiltX;
       uniform float uSphereRadius;
@@ -294,6 +293,13 @@
 
       varying vec3 vColor;
       varying float vAlpha;
+
+      // Boost saturation and brightness so every particle color pops vividly
+      vec3 boostColor(vec3 c, float satBoost, float brightBoost) {
+        float lum = dot(c, vec3(0.299, 0.587, 0.114));
+        vec3 sat = mix(vec3(lum), c, satBoost);
+        return clamp(sat * brightBoost, 0.0, 1.35);
+      }
 
       void main() {
         float gatherDelay = aSeed * 0.45;
@@ -315,33 +321,27 @@
         float radialDist = length(vec2(x1, y2)) / max(1.0, uSphereRadius);
         float rimGlow = pow(clamp(radialDist, 0.0, 1.0), 3.0) * 0.45;
 
-        float maxCh = max(aColor.r, max(aColor.g, aColor.b));
-        vec3 vividColor = maxCh < 0.25
-          ? mix(aColor * 2.2 + vec3(0.14, 0.11, 0.09), aColor * 1.6, maxCh / 0.25)
-          : aColor * 1.22;
+        vec3 richColor = boostColor(aColor, 1.45, 1.32);
 
         vec2 pos;
         float sizeMult = 1.0;
 
-        // Phase 1: Crisp 1.2s gather into 3D rotating sphere
         if (uBlastTime < 0.0) {
           float gProg = clamp((uTime - gatherDelay) / max(0.05, uGatherEnd - gatherDelay), 0.0, 1.0);
           float smoothG = gProg * gProg * (3.0 - 2.0 * gProg);
           pos = mix(aStart, spherePos, smoothG);
           sizeMult = mix(0.85, clamp(persp * (0.78 + frontLight * 0.42), 0.55, 1.35), smoothG);
 
-          float sphereGlow = 0.45 + frontLight * 1.05 + rimGlow;
-          vColor = vividColor * sphereGlow;
-          vAlpha = uTime < gatherDelay ? 0.0 : (0.32 + frontLight * 0.68);
+          float sphereGlow = 0.5 + frontLight * 1.1 + rimGlow;
+          vColor = richColor * sphereGlow;
+          vAlpha = uTime < gatherDelay ? 0.0 : (0.35 + frontLight * 0.65);
         } else {
-          // Phase 2: Real-time slow start -> fast outward blast (0.85s) -> smooth form into image (2.4s)
           float sinceBlast = max(0.0, uTime - uBlastTime);
           float blastDuration = 0.85;
           float settleStart = 0.55;
           float settleDuration = 2.35 + aSeed * 0.55;
 
           float bProg = clamp(sinceBlast / blastDuration, 0.0, 1.0);
-          // Starts gently (first ~0.3s), then surges fast outward
           float slowStartFastBlast = bProg < 0.35
             ? (pow(bProg / 0.35, 2.4) * 0.18)
             : (0.18 + (1.0 - pow(1.0 - (bProg - 0.35) / 0.65, 1.8)) * 0.82);
@@ -381,10 +381,11 @@
 
           float surgeGlow = smoothstep(0.2, 0.9, bProg) * (1.0 - smoothM) * 0.85;
           float starPulse = pow(max(0.0, sin(uTime * 2.2 + aSeed * 94.24)), 4.0);
-          float twinkle = aDust > 0.5 ? (0.85 + 0.5 * starPulse) : (0.96 + 0.1 * sin(uTime * 1.6 + aSeed * 62.83));
-          vColor = aColor * (twinkle * 1.18 + surgeGlow);
-          sizeMult = 1.0 + surgeGlow * 0.4;
-          vAlpha = aDust > 0.5 ? clamp(0.55 + 0.42 * starPulse, 0.0, 0.98) : 0.95;
+          float twinkle = aDust > 0.5 ? (0.85 + 0.5 * starPulse) : (0.97 + 0.14 * sin(uTime * 1.8 + aSeed * 62.83));
+          float arrangedBoost = mix(1.0, 1.25, smoothM);
+          vColor = richColor * arrangedBoost * twinkle + vec3(surgeGlow * 0.45);
+          sizeMult = mix(1.0, 1.12, smoothM) + surgeGlow * 0.35;
+          vAlpha = aDust > 0.5 ? clamp(0.6 + 0.4 * starPulse, 0.0, 1.0) : 0.98;
         }
 
         vec2 clip = vec2(
@@ -393,7 +394,7 @@
         );
 
         gl_Position = vec4(clip, 0.0, 1.0);
-        gl_PointSize = clamp(aSize * sizeMult, 1.4, 5.6);
+        gl_PointSize = clamp(aSize * sizeMult, 1.5, 5.8);
       }
     `;
 
@@ -406,8 +407,8 @@
         vec2 coord = gl_PointCoord - vec2(0.5);
         float d = length(coord) * 2.0;
         if (d > 1.0) discard;
-        float grain = smoothstep(1.0, 0.25, d);
-        gl_FragColor = vec4(vColor, vAlpha * grain);
+        float grain = smoothstep(1.0, 0.2, d);
+        gl_FragColor = vec4(vColor * (0.95 + 0.25 * grain), clamp(vAlpha * grain, 0.0, 1.0));
       }
     `;
 
@@ -510,9 +511,9 @@
         for (let x = 0; x < sampleW; x++) {
           const i = y * sampleW + x;
           const idx = i * 4;
-          const r = px[idx] / 255;
-          const g = px[idx + 1] / 255;
-          const b = px[idx + 2] / 255;
+          const rRaw = px[idx] / 255;
+          const gRaw = px[idx + 1] / 255;
+          const bRaw = px[idx + 2] / 255;
           const lum = lumMap[i];
 
           let edge = 0;
@@ -524,37 +525,49 @@
 
           if (lum < 0.035 && edge < 0.12) continue;
 
-          const keepProb = lum > 0.45 ? 0.92 : lum > 0.2 ? 0.72 : lum > 0.08 ? 0.48 : 0.35;
+          const keepProb = lum > 0.45 ? 0.94 : lum > 0.2 ? 0.78 : lum > 0.08 ? 0.56 : 0.42;
           if (Math.random() > keepProb) continue;
 
           const jx = (Math.random() - 0.5) * stepPx * 1.15;
           const jy = (Math.random() - 0.5) * stepPx * 1.15;
 
-          const boost = lum < 0.16 ? 1.55 : 1.14;
+          // Push color saturation and brightness higher on the CPU side too
+          const avg = (rRaw + gRaw + bRaw) / 3;
+          const satGain = 1.38;
+          const brightGain = lum < 0.2 ? 1.75 : 1.28;
+          const r = Math.min(1, (avg + (rRaw - avg) * satGain) * brightGain + 0.04);
+          const g = Math.min(1, (avg + (gRaw - avg) * satGain) * brightGain + 0.03);
+          const b = Math.min(1, (avg + (bRaw - avg) * satGain) * brightGain + 0.02);
+
           points.push({
             x: startX + (x + 0.5) * stepPx + jx,
             y: startY + (y + 0.5) * stepPx + jy,
-            r: Math.min(1, r * boost + 0.05),
-            g: Math.min(1, g * boost + 0.04),
-            b: Math.min(1, b * boost + 0.02),
+            r,
+            g,
+            b,
             isDust: 0.0,
-            size: (1.45 + lum * 1.05) * dpr
+            size: (1.5 + lum * 1.1) * dpr
           });
 
-          if ((edge > 0.2 || lum > 0.32) && Math.random() < 0.055) {
+          if ((edge > 0.2 || lum > 0.32) && Math.random() < 0.06) {
             const ang = Math.random() * Math.PI * 2;
             const dist = stepPx * (2.5 + Math.random() * 14.0);
             const dx = startX + (x + 0.5) * stepPx + Math.cos(ang) * dist;
             const dy = startY + (y + 0.5) * stepPx + Math.sin(ang) * dist;
             if (dx >= startX && dx <= startX + drawW && dy >= startY && dy <= startY + drawH) {
+              // Colorful sparkle accents for outer stardust particles
+              const huePick = i % 3;
+              const dr = huePick === 0 ? 1.0 : huePick === 1 ? 1.0 : 0.95;
+              const dg = huePick === 0 ? 0.85 : huePick === 1 ? 0.68 : 0.92;
+              const db = huePick === 0 ? 0.45 : huePick === 1 ? 0.78 : 0.55;
               points.push({
                 x: dx,
                 y: dy,
-                r: 1.0,
-                g: 0.9,
-                b: 0.68,
+                r: dr,
+                g: dg,
+                b: db,
                 isDust: 1.0,
-                size: (1.35 + Math.random() * 1.15) * dpr
+                size: (1.4 + Math.random() * 1.15) * dpr
               });
             }
           }
