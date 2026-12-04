@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>For You</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Great+Vibes&display=swap" rel="stylesheet" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -11,7 +14,7 @@
       height: 100vh;
       overflow: hidden;
       background: #000000;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-family: 'Cormorant Garamond', Georgia, serif;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -66,8 +69,8 @@
       background: rgba(244, 213, 166, 0.12);
       color: #eef4f6;
       font-family: inherit;
-      font-size: 14px;
-      letter-spacing: 0.08em;
+      font-size: 16px;
+      letter-spacing: 0.06em;
       cursor: pointer;
       opacity: 0;
       animation: fadeUp 0.8s ease 0.7s forwards;
@@ -84,17 +87,89 @@
       to { opacity: 1; transform: translateY(0); }
     }
 
-    #touch-page { z-index: 20; cursor: pointer; }
-    .tap-text {
-      font-size: 16px;
-      letter-spacing: 0.18em;
-      text-transform: uppercase;
-      color: #f4d5a6;
-      animation: pulse 2.2s infinite ease-in-out;
+    #touch-page {
+      z-index: 20;
+      overflow-y: auto;
+      justify-content: flex-start;
+      padding: 36px 22px 44px;
     }
-    @keyframes pulse {
-      0%, 100% { opacity: 0.55; transform: scale(0.98); }
-      50% { opacity: 1; transform: scale(1.02); }
+    .letter-card {
+      width: 100%;
+      max-width: 540px;
+      margin: auto;
+      background: rgba(255, 248, 236, 0.04);
+      border: 1px solid rgba(244, 213, 166, 0.25);
+      border-radius: 20px;
+      padding: 28px 24px 26px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.65), inset 0 0 28px rgba(244, 213, 166, 0.05);
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+    .letter-salutation {
+      font-family: 'Great Vibes', cursive;
+      font-size: clamp(32px, 7.5vw, 44px);
+      color: #f6dca8;
+      line-height: 1.15;
+      text-shadow: 0 0 16px rgba(244, 213, 166, 0.28);
+    }
+    .letter-body {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: clamp(18px, 4.4vw, 22px);
+      font-weight: 500;
+      line-height: 1.58;
+      color: #f3ece0;
+      letter-spacing: 0.01em;
+    }
+    .letter-stay {
+      font-style: italic;
+      font-weight: 600;
+      color: #f7dfb0;
+    }
+    .letter-signoff {
+      margin-top: 4px;
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-style: italic;
+      font-size: clamp(18px, 4.2vw, 21px);
+      color: #e6d7be;
+      line-height: 1.45;
+    }
+    .letter-name {
+      font-family: 'Great Vibes', cursive;
+      font-style: normal;
+      font-size: clamp(28px, 6.8vw, 38px);
+      color: #f6dca8;
+      display: block;
+      margin-top: 2px;
+    }
+    .arrow-continue-btn {
+      align-self: flex-end;
+      margin-top: 10px;
+      padding: 11px 22px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(244, 213, 166, 0.8);
+      background: rgba(244, 213, 166, 0.14);
+      color: #fff6e6;
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+    }
+    .arrow-continue-btn:hover, .arrow-continue-btn:active {
+      background: rgba(244, 213, 166, 0.28);
+      box-shadow: 0 0 20px rgba(244, 213, 166, 0.35);
+      transform: translateX(3px);
+    }
+    .arrow-icon {
+      font-style: normal;
+      font-size: 20px;
+      line-height: 1;
     }
   </style>
 </head>
@@ -103,12 +178,31 @@
   <div id="open-page" class="screen">
     <div class="greet-main">Heyy Archanamadhuu</div>
     <div class="greet-sub">How are youu?</div>
-    <button id="open-image-btn" class="go-btn" type="button">Open Image Page &rarr;</button>
+    <button id="open-image-btn" class="go-btn" type="button">Open Letter &rarr;</button>
   </div>
 
-  <!-- Image Touch Page -->
+  <!-- Letter Screen -->
   <div id="touch-page" class="screen hidden">
-    <div class="tap-text">Touch the screen</div>
+    <div class="letter-card">
+      <div class="letter-salutation">Hey, Archanamadhuuu</div>
+      <p class="letter-body">
+        You are the best thing that has ever happened to me, and I am truly so grateful to have you in my life. Every moment spent with you is a beautiful memory that I will cherish forever. You make even the most ordinary days feel special, and honestly, life would be so dull and boring without you.
+      </p>
+      <p class="letter-body">
+        I am so thankful for your existence and for all the happiness you bring into my life. All I want is to have you by my side, to make more beautiful memories together, laugh over the silliest things, and enjoy every little moment of life with you.
+      </p>
+      <p class="letter-body letter-stay">
+        So, please stay with me, always.
+      </p>
+      <div class="letter-signoff">
+        With all my love,
+        <span class="letter-name">Your BB</span>
+      </div>
+      <button id="continue-arrow-btn" class="arrow-continue-btn" type="button" aria-label="Show image">
+        <span>Next</span>
+        <span class="arrow-icon">&rarr;</span>
+      </button>
+    </div>
   </div>
 
   <canvas id="c"></canvas>
@@ -122,6 +216,7 @@
     const openPage = document.getElementById("open-page");
     const openImageBtn = document.getElementById("open-image-btn");
     const touchPage = document.getElementById("touch-page");
+    const continueArrowBtn = document.getElementById("continue-arrow-btn");
 
     let started = false;
     let ready = false;
@@ -300,7 +395,7 @@
     img.src = IMAGE_SRC;
     img.onload = buildParticles;
     img.onerror = () => {
-      touchPage.querySelector(".tap-text").textContent = "Image not found — check filename";
+      continueArrowBtn.querySelector("span").textContent = "Image not found";
     };
 
     function buildParticles() {
@@ -311,7 +406,6 @@
       canvas.height = Math.floor(h * dpr);
       gl.viewport(0, 0, canvas.width, canvas.height);
 
-      // Use the exact natural aspect ratio of the loaded image with zero cropping or distortion
       const natW = img.naturalWidth || img.width;
       const natH = img.naturalHeight || img.height;
       const imgAspect = natW / natH;
@@ -508,7 +602,8 @@
       pointer.active = true;
     }
 
-    touchPage.addEventListener("click", (e) => {
+    continueArrowBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
       updatePointer(e);
       if (!started && ready) {
         started = true;
