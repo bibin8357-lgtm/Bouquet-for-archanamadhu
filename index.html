@@ -332,18 +332,19 @@
           vColor = vividColor * sphereGlow;
           vAlpha = uTime < gatherDelay ? 0.0 : (0.32 + frontLight * 0.68);
         } else {
-          // Phase 2: Slowly start blasting -> accelerate into a fast outward blast -> slowly form the image
+          // Phase 2: Slowly start blasting -> fast outward blast -> slowly arrange into the image
           float sinceBlast = max(0.0, uTime - uBlastTime);
-          float blastDuration = 120.0; // ~2.0s total blast: slow start, fast surge
-          float settleDuration = 290.0 + aSeed * 90.0; // slow-motion pull into the image
+          float blastDuration = 95.0; // slow start -> fast outward blast
+          float settleStart = 68.0; // begins pulling into the image right after the fast blast
+          float settleDuration = 260.0 + aSeed * 80.0; // slow, smooth formation into the image
 
           float bProg = clamp(sinceBlast / blastDuration, 0.0, 1.0);
-          // Ease-in-out curve: starts slowly (bProg^2.8), surges fast in the middle/end
-          float slowStartFastSurge = bProg < 0.45
-            ? (pow(bProg / 0.45, 2.8) * 0.22)
-            : (0.22 + (1.0 - pow(1.0 - (bProg - 0.45) / 0.55, 1.8)) * 0.78);
+          // Starts slowly (bProg^3), then surges fast outward
+          float slowStartFastBlast = bProg < 0.45
+            ? (pow(bProg / 0.45, 3.0) * 0.2)
+            : (0.2 + (1.0 - pow(1.0 - (bProg - 0.45) / 0.55, 1.7)) * 0.8);
 
-          float mProg = clamp((sinceBlast - blastDuration) / settleDuration, 0.0, 1.0);
+          float mProg = clamp((sinceBlast - settleStart) / settleDuration, 0.0, 1.0);
           float smoothM = mProg * mProg * (3.0 - 2.0 * mProg);
 
           vec2 center = uRes * 0.5;
@@ -351,21 +352,16 @@
           vec2 radial2D = length(spherePos - center) > 0.001
             ? normalize(spherePos - center)
             : vec2(cos(aSeed * 62.83), sin(aSeed * 62.83));
-          vec2 blastDir = normalize(mix(radial2D, rotNormal.xy, 0.65) + vec2(cos(aSeed * 125.66), sin(aSeed * 125.66)) * 0.35);
+          vec2 blastDir = normalize(mix(radial2D, rotNormal.xy, 0.65) + vec2(cos(aSeed * 125.66), sin(aSeed * 125.66)) * 0.3);
 
-          float maxReach = max(uRes.x, uRes.y) * (0.55 + 0.95 * fract(aSeed * 13.7));
-          vec2 runningPos = spherePos + blastDir * (maxReach * slowStartFastSurge);
+          float blastReach = max(uRes.x, uRes.y) * (0.45 + 0.75 * aSeed);
+          vec2 blastedPos = spherePos + blastDir * (blastReach * slowStartFastBlast * (1.0 - smoothM));
 
-          vec2 margin = vec2(40.0);
-          vec2 span = uRes + margin * 2.0;
-          vec2 wrappedRunPos = mod(runningPos + margin, span) - margin;
-          vec2 scatteredPos = mix(runningPos, wrappedRunPos, clamp(bProg * 1.15, 0.0, 1.0));
+          pos = mix(blastedPos, aTarget, smoothM);
 
-          pos = mix(scatteredPos, aTarget, smoothM);
-
-          float swirlStrength = sin(mProg * 3.14159) * 34.0 * (0.35 + 0.65 * aSeed);
+          float swirlStrength = sin(mProg * 3.14159) * 24.0 * (0.35 + 0.65 * aSeed);
           vec2 tangent = vec2(-blastDir.y, blastDir.x);
-          pos += tangent * swirlStrength * 0.35;
+          pos += tangent * swirlStrength * 0.3;
 
           if (aDust > 0.5) {
             float floatAngle = uTime * 0.011 + aSeed * 62.83;
@@ -381,8 +377,7 @@
             }
           }
 
-          // Glow builds up as the fast blast surges, then fades into the image
-          float surgeGlow = smoothstep(0.25, 0.95, bProg) * (1.0 - smoothM) * 0.95;
+          float surgeGlow = smoothstep(0.25, 0.95, bProg) * (1.0 - smoothM) * 0.9;
           float starPulse = pow(max(0.0, sin(uTime * 0.024 + aSeed * 94.24)), 4.0);
           float twinkle = aDust > 0.5 ? (0.85 + 0.5 * starPulse) : (0.96 + 0.1 * sin(uTime * 0.018 + aSeed * 62.83));
           vColor = aColor * (twinkle * 1.18 + surgeGlow);
