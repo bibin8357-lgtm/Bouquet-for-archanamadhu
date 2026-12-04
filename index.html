@@ -174,34 +174,6 @@
       font-size: 18px;
       line-height: 1;
     }
-
-    #sphere-hint {
-      position: fixed;
-      bottom: 34px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 15;
-      color: rgba(246, 220, 168, 0.88);
-      font-family: 'Caveat', cursive;
-      font-size: clamp(22px, 5.6vw, 28px);
-      font-weight: 600;
-      letter-spacing: 0.02em;
-      text-shadow: 0 0 16px rgba(244, 213, 166, 0.35);
-      pointer-events: none;
-      opacity: 0;
-      transition: opacity 0.8s ease;
-      animation: hintPulse 2.6s infinite ease-in-out;
-    }
-    #sphere-hint.visible {
-      opacity: 1;
-    }
-    #sphere-hint.hidden {
-      opacity: 0;
-    }
-    @keyframes hintPulse {
-      0%, 100% { transform: translateX(-50%) scale(0.98); opacity: 0.65; }
-      50% { transform: translateX(-50%) scale(1.03); opacity: 1; }
-    }
   </style>
 </head>
 <body>
@@ -236,8 +208,6 @@
     </div>
   </div>
 
-  <div id="sphere-hint" class="hidden">Touch the sphere...</div>
-
   <canvas id="c"></canvas>
 
   <script>
@@ -250,7 +220,6 @@
     const openImageBtn = document.getElementById("open-image-btn");
     const touchPage = document.getElementById("touch-page");
     const continueArrowBtn = document.getElementById("continue-arrow-btn");
-    const sphereHint = document.getElementById("sphere-hint");
 
     let started = false;
     let ready = false;
@@ -258,7 +227,6 @@
     let pointer = { x: -9999, y: -9999, active: false };
     let blasted = false;
     let blastTime = -1;
-    let hintShown = false;
 
     openImageBtn.addEventListener("click", () => {
       openPage.classList.add("fade-out");
@@ -292,7 +260,6 @@
 
       void main() {
         float gatherDelay = aSeed * 75.0;
-        float morphDelay = aSeed * 110.0;
 
         float cy = cos(uRotY), sy = sin(uRotY);
         float cx = cos(uTiltX), sx = sin(uTiltX);
@@ -319,7 +286,8 @@
         vec2 pos;
         float sizeMult = 1.0;
 
-        if (uBlastTime < 0.0 || uTime < uBlastTime + morphDelay * 0.35) {
+        // Phase 1: Gather into sphere and rotate until she touches the sphere
+        if (uBlastTime < 0.0) {
           float gProg = clamp((uTime - gatherDelay) / max(1.0, uGatherEnd - gatherDelay), 0.0, 1.0);
           float smoothG = gProg * gProg * (3.0 - 2.0 * gProg);
           pos = mix(aStart, spherePos, smoothG);
@@ -329,29 +297,36 @@
           vColor = vividColor * sphereGlow;
           vAlpha = uTime < gatherDelay ? 0.0 : (0.32 + frontLight * 0.68);
         } else {
-          float sinceBlast = max(0.0, uTime - (uBlastTime + morphDelay * 0.35));
-          float blastDuration = 52.0;
-          float settleDuration = 165.0;
+          // Phase 2: All particles blast wide across the screen simultaneously, then slowly form the portrait
+          float sinceBlast = max(0.0, uTime - uBlastTime);
+          float blastDuration = 72.0;
+          float settleStart = 38.0;
+          float settleDuration = 185.0 + aSeed * 55.0;
 
           float bProg = clamp(sinceBlast / blastDuration, 0.0, 1.0);
-          float easeOut = 1.0 - pow(1.0 - bProg, 2.4);
+          float easeOut = 1.0 - pow(1.0 - bProg, 2.8);
 
-          float mProg = clamp((sinceBlast - blastDuration * 0.55) / settleDuration, 0.0, 1.0);
+          float mProg = clamp((sinceBlast - settleStart) / settleDuration, 0.0, 1.0);
           float smoothM = mProg * mProg * (3.0 - 2.0 * mProg);
 
           vec2 center = uRes * 0.5;
-          vec2 outDir = length(spherePos - center) > 0.001
+          // Combine 3D sphere normal direction with radial direction so inner and outer particles explode in all 360° directions
+          vec3 rotNormal = normalize(vec3(x1, y2, z2));
+          vec2 radial2D = length(spherePos - center) > 0.001
             ? normalize(spherePos - center)
-            : normalize(vec2(cos(aSeed * 62.83), sin(aSeed * 62.83)));
+            : vec2(cos(aSeed * 62.83), sin(aSeed * 62.83));
+          vec2 blastDir = normalize(mix(radial2D, rotNormal.xy, 0.65) + vec2(cos(aSeed * 125.66), sin(aSeed * 125.66)) * 0.25);
 
-          float burstDist = uSphereRadius * (0.55 + 0.55 * aSeed) * easeOut * (1.0 - smoothM);
-          vec2 blastedPos = spherePos + outDir * burstDist;
+          float screenSpan = max(uRes.x, uRes.y) * 0.65;
+          float burstDist = screenSpan * (0.45 + 0.85 * aSeed) * easeOut * (1.0 - smoothM);
+          vec2 blastedPos = spherePos + blastDir * burstDist;
 
           pos = mix(blastedPos, aTarget, smoothM);
 
-          float swirlStrength = sin(mProg * 3.14159) * 14.0 * (0.4 + 0.6 * aSeed);
-          vec2 tangent = vec2(-outDir.y, outDir.x);
-          pos += tangent * swirlStrength * 0.25;
+          // Dramatic spiral swirl as particles pull back from the explosion into the portrait
+          float swirlStrength = sin(mProg * 3.14159) * 34.0 * (0.35 + 0.65 * aSeed);
+          vec2 tangent = vec2(-blastDir.y, blastDir.x);
+          pos += tangent * swirlStrength * 0.35;
 
           if (aDust > 0.5) {
             float floatAngle = uTime * 0.011 + aSeed * 62.83;
@@ -367,11 +342,11 @@
             }
           }
 
-          float blastFlash = exp(-sinceBlast * 0.06) * 0.55;
+          float blastFlash = exp(-sinceBlast * 0.045) * 0.95;
           float starPulse = pow(max(0.0, sin(uTime * 0.024 + aSeed * 94.24)), 4.0);
           float twinkle = aDust > 0.5 ? (0.85 + 0.5 * starPulse) : (0.96 + 0.1 * sin(uTime * 0.018 + aSeed * 62.83));
           vColor = aColor * (twinkle * 1.18 + blastFlash);
-          sizeMult = 1.0 + blastFlash * 0.45;
+          sizeMult = 1.0 + blastFlash * 0.65;
           vAlpha = aDust > 0.5 ? clamp(0.55 + 0.42 * starPulse, 0.0, 0.98) : 0.95;
         }
 
@@ -381,7 +356,7 @@
         );
 
         gl_Position = vec4(clip, 0.0, 1.0);
-        gl_PointSize = clamp(aSize * sizeMult, 1.2, 5.2);
+        gl_PointSize = clamp(aSize * sizeMult, 1.2, 5.6);
       }
     `;
 
@@ -632,15 +607,9 @@
       gl.clearColor(0.0, 0.0, 0.0, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT);
 
-      if (!blasted && !hintShown && t > GATHER_END) {
-        hintShown = true;
-        sphereHint.classList.remove("hidden");
-        requestAnimationFrame(() => sphereHint.classList.add("visible"));
-      }
-
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const sphereRadius = Math.min(canvas.width, canvas.height) * 0.38;
-      const rotY = t * (blasted ? 0.005 : 0.012);
+      const rotY = t * (blasted ? 0.004 : 0.012);
       const tiltX = 0.34;
 
       gl.uniform2f(locs.uRes, canvas.width, canvas.height);
@@ -668,8 +637,6 @@
       if (Math.hypot(dx, dy) <= hitRadius) {
         blasted = true;
         blastTime = t;
-        sphereHint.classList.remove("visible");
-        sphereHint.classList.add("hidden");
       }
     }
 
