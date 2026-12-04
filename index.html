@@ -65,15 +65,18 @@
     }
     .go-btn {
       margin-top: 24px;
-      padding: 12px 26px;
-      border-radius: 999px;
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
       border: 1.5px solid rgba(244, 213, 166, 0.75);
       background: rgba(244, 213, 166, 0.12);
       color: #eef4f6;
-      font-family: 'Caveat', cursive;
-      font-size: 23px;
-      font-weight: 600;
-      letter-spacing: 0.03em;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 24px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       cursor: pointer;
       opacity: 0;
       animation: fadeUp 0.8s ease 0.7s forwards;
@@ -82,7 +85,7 @@
     .go-btn:hover, .go-btn:active {
       background: rgba(244, 213, 166, 0.26);
       box-shadow: 0 0 22px rgba(244, 213, 166, 0.4);
-      transform: scale(1.04);
+      transform: scale(1.06);
     }
 
     @keyframes fadeUp {
@@ -174,6 +177,34 @@
       font-size: 18px;
       line-height: 1;
     }
+
+    #sphere-hint {
+      position: fixed;
+      bottom: 40px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      color: rgba(246, 220, 168, 0.92);
+      font-family: 'Caveat', cursive;
+      font-size: clamp(24px, 6vw, 30px);
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-shadow: 0 0 18px rgba(244, 213, 166, 0.4);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+      animation: hintPulse 2.4s infinite ease-in-out;
+    }
+    #sphere-hint.visible {
+      opacity: 1;
+    }
+    #sphere-hint.hidden {
+      display: none;
+    }
+    @keyframes hintPulse {
+      0%, 100% { transform: translateX(-50%) scale(0.97); opacity: 0.65; }
+      50% { transform: translateX(-50%) scale(1.04); opacity: 1; }
+    }
   </style>
 </head>
 <body>
@@ -181,7 +212,7 @@
   <div id="open-page" class="screen">
     <div class="greet-main">Heyy Archanamadhuu</div>
     <div class="greet-sub">How are youu?</div>
-    <button id="open-image-btn" class="go-btn" type="button">Open Letter &rarr;</button>
+    <button id="open-image-btn" class="go-btn" type="button" aria-label="Continue">&rarr;</button>
   </div>
 
   <!-- Letter Screen -->
@@ -208,6 +239,8 @@
     </div>
   </div>
 
+  <div id="sphere-hint" class="hidden">Touch me</div>
+
   <canvas id="c"></canvas>
 
   <script>
@@ -220,6 +253,7 @@
     const openImageBtn = document.getElementById("open-image-btn");
     const touchPage = document.getElementById("touch-page");
     const continueArrowBtn = document.getElementById("continue-arrow-btn");
+    const sphereHint = document.getElementById("sphere-hint");
 
     let started = false;
     let ready = false;
@@ -227,6 +261,7 @@
     let pointer = { x: -9999, y: -9999, active: false };
     let blasted = false;
     let blastTime = -1;
+    let hintShown = false;
 
     openImageBtn.addEventListener("click", () => {
       openPage.classList.add("fade-out");
@@ -297,34 +332,32 @@
           vColor = vividColor * sphereGlow;
           vAlpha = uTime < gatherDelay ? 0.0 : (0.32 + frontLight * 0.68);
         } else {
-          // Phase 2: All particles blast wide across the screen simultaneously, then slowly form the portrait
+          // Phase 2: Fast explosive blast outward, followed by slow-motion drift into the portrait
           float sinceBlast = max(0.0, uTime - uBlastTime);
-          float blastDuration = 72.0;
-          float settleStart = 38.0;
-          float settleDuration = 185.0 + aSeed * 55.0;
+          float blastDuration = 22.0;
+          float settleStart = 18.0;
+          float settleDuration = 260.0 + aSeed * 80.0;
 
           float bProg = clamp(sinceBlast / blastDuration, 0.0, 1.0);
-          float easeOut = 1.0 - pow(1.0 - bProg, 2.8);
+          float fastBurst = 1.0 - pow(1.0 - bProg, 4.5);
 
           float mProg = clamp((sinceBlast - settleStart) / settleDuration, 0.0, 1.0);
           float smoothM = mProg * mProg * (3.0 - 2.0 * mProg);
 
           vec2 center = uRes * 0.5;
-          // Combine 3D sphere normal direction with radial direction so inner and outer particles explode in all 360° directions
           vec3 rotNormal = normalize(vec3(x1, y2, z2));
           vec2 radial2D = length(spherePos - center) > 0.001
             ? normalize(spherePos - center)
             : vec2(cos(aSeed * 62.83), sin(aSeed * 62.83));
           vec2 blastDir = normalize(mix(radial2D, rotNormal.xy, 0.65) + vec2(cos(aSeed * 125.66), sin(aSeed * 125.66)) * 0.25);
 
-          float screenSpan = max(uRes.x, uRes.y) * 0.65;
-          float burstDist = screenSpan * (0.45 + 0.85 * aSeed) * easeOut * (1.0 - smoothM);
+          float screenSpan = max(uRes.x, uRes.y) * 0.72;
+          float burstDist = screenSpan * (0.5 + 0.85 * aSeed) * fastBurst * (1.0 - smoothM);
           vec2 blastedPos = spherePos + blastDir * burstDist;
 
           pos = mix(blastedPos, aTarget, smoothM);
 
-          // Dramatic spiral swirl as particles pull back from the explosion into the portrait
-          float swirlStrength = sin(mProg * 3.14159) * 34.0 * (0.35 + 0.65 * aSeed);
+          float swirlStrength = sin(mProg * 3.14159) * 32.0 * (0.35 + 0.65 * aSeed);
           vec2 tangent = vec2(-blastDir.y, blastDir.x);
           pos += tangent * swirlStrength * 0.35;
 
@@ -342,7 +375,7 @@
             }
           }
 
-          float blastFlash = exp(-sinceBlast * 0.045) * 0.95;
+          float blastFlash = exp(-sinceBlast * 0.08) * 1.1;
           float starPulse = pow(max(0.0, sin(uTime * 0.024 + aSeed * 94.24)), 4.0);
           float twinkle = aDust > 0.5 ? (0.85 + 0.5 * starPulse) : (0.96 + 0.1 * sin(uTime * 0.018 + aSeed * 62.83));
           vColor = aColor * (twinkle * 1.18 + blastFlash);
@@ -607,6 +640,12 @@
       gl.clearColor(0.0, 0.0, 0.0, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT);
 
+      if (!blasted && !hintShown && t > GATHER_END * 0.75) {
+        hintShown = true;
+        sphereHint.classList.remove("hidden");
+        requestAnimationFrame(() => sphereHint.classList.add("visible"));
+      }
+
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const sphereRadius = Math.min(canvas.width, canvas.height) * 0.38;
       const rotY = t * (blasted ? 0.004 : 0.012);
@@ -637,6 +676,8 @@
       if (Math.hypot(dx, dy) <= hitRadius) {
         blasted = true;
         blastTime = t;
+        sphereHint.classList.remove("visible");
+        sphereHint.classList.add("hidden");
       }
     }
 
