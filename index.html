@@ -311,15 +311,15 @@
       canvas.height = Math.floor(h * dpr);
       gl.viewport(0, 0, canvas.width, canvas.height);
 
-      // Preserve exact original image aspect ratio with zero cropping or distortion
+      // Use the exact natural aspect ratio of the loaded image with zero cropping or distortion
       const natW = img.naturalWidth || img.width;
       const natH = img.naturalHeight || img.height;
       const imgAspect = natW / natH;
 
       let drawW = w * 0.92;
       let drawH = drawW / imgAspect;
-      if (drawH > h * 0.85) {
-        drawH = h * 0.85;
+      if (drawH > h * 0.86) {
+        drawH = h * 0.86;
         drawW = drawH * imgAspect;
       }
       const startX = (w - drawW) / 2;
@@ -359,7 +359,7 @@
             edge = Math.min(1, Math.hypot(gx, gy) * 2.2);
           }
 
-          if (lum < 0.045 && edge < 0.14) continue;
+          if (lum < 0.035 && edge < 0.12) continue;
 
           const keepProb = lum > 0.45 ? 0.92 : lum > 0.2 ? 0.72 : lum > 0.08 ? 0.48 : 0.35;
           if (Math.random() > keepProb) continue;
