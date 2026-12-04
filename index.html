@@ -170,6 +170,33 @@
       font-size: 18px;
       line-height: 1;
     }
+
+    #sphere-hint {
+      position: fixed;
+      bottom: 34px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      color: rgba(246, 220, 168, 0.88);
+      font-family: 'Lobster', cursive;
+      font-size: clamp(17px, 4.4vw, 22px);
+      letter-spacing: 0.03em;
+      text-shadow: 0 0 16px rgba(244, 213, 166, 0.35);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.8s ease;
+      animation: hintPulse 2.6s infinite ease-in-out;
+    }
+    #sphere-hint.visible {
+      opacity: 1;
+    }
+    #sphere-hint.hidden {
+      opacity: 0;
+    }
+    @keyframes hintPulse {
+      0%, 100% { transform: translateX(-50%) scale(0.98); opacity: 0.65; }
+      50% { transform: translateX(-50%) scale(1.03); opacity: 1; }
+    }
   </style>
 </head>
 <body>
@@ -204,6 +231,8 @@
     </div>
   </div>
 
+  <div id="sphere-hint" class="hidden">Touch the sphere...</div>
+
   <canvas id="c"></canvas>
 
   <script>
@@ -216,11 +245,15 @@
     const openImageBtn = document.getElementById("open-image-btn");
     const touchPage = document.getElementById("touch-page");
     const continueArrowBtn = document.getElementById("continue-arrow-btn");
+    const sphereHint = document.getElementById("sphere-hint");
 
     let started = false;
     let ready = false;
     let dotCount = 0;
     let pointer = { x: -9999, y: -9999, active: false };
+    let blasted = false;
+    let blastTime = -1;
+    let hintShown = false;
 
     openImageBtn.addEventListener("click", () => {
       openPage.classList.add("fade-out");
@@ -242,7 +275,7 @@
       uniform vec2 uRes;
       uniform float uTime;
       uniform float uGatherEnd;
-      uniform float uRotateEnd;
+      uniform float uBlastTime;
       uniform float uRotY;
       uniform float uTiltX;
       uniform float uSphereRadius;
@@ -253,9 +286,8 @@
       varying float vAlpha;
 
       void main() {
-        // Staggered slow-motion gather and morph delays
         float gatherDelay = aSeed * 75.0;
-        float morphDelay = aSeed * 95.0;
+        float morphDelay = aSeed * 110.0;
 
         float cy = cos(uRotY), sy = sin(uRotY);
         float cx = cos(uTiltX), sx = sin(uTiltX);
@@ -282,7 +314,8 @@
         vec2 pos;
         float sizeMult = 1.0;
 
-        if (uTime < uRotateEnd + morphDelay) {
+        // Phase 1: Gather into sphere and rotate until she touches the sphere
+        if (uBlastTime < 0.0 || uTime < uBlastTime + morphDelay * 0.35) {
           float gProg = clamp((uTime - gatherDelay) / max(1.0, uGatherEnd - gatherDelay), 0.0, 1.0);
           float smoothG = gProg * gProg * (3.0 - 2.0 * gProg);
           pos = mix(aStart, spherePos, smoothG);
@@ -292,11 +325,32 @@
           vColor = vividColor * sphereGlow;
           vAlpha = uTime < gatherDelay ? 0.0 : (0.32 + frontLight * 0.68);
         } else {
-          float mProg = clamp((uTime - (uRotateEnd + morphDelay)) / 115.0, 0.0, 1.0);
-          float smoothM = mProg * mProg * (3.0 - 2.0 * mProg);
-          pos = mix(spherePos, aTarget, smoothM);
+          // Phase 2: Blast outward radially from the sphere, then slowly pull into the image
+          float sinceBlast = max(0.0, uTime - (uBlastTime + morphDelay * 0.35));
+          float blastDuration = 52.0;
+          float settleDuration = 165.0;
 
-          // Slow, dreamy stardust drift
+          float bProg = clamp(sinceBlast / blastDuration, 0.0, 1.0);
+          float easeOut = 1.0 - pow(1.0 - bProg, 2.4);
+
+          float mProg = clamp((sinceBlast - blastDuration * 0.55) / settleDuration, 0.0, 1.0);
+          float smoothM = mProg * mProg * (3.0 - 2.0 * mProg);
+
+          vec2 center = uRes * 0.5;
+          vec2 outDir = length(spherePos - center) > 0.001
+            ? normalize(spherePos - center)
+            : normalize(vec2(cos(aSeed * 62.83), sin(aSeed * 62.83)));
+
+          float burstDist = uSphereRadius * (0.55 + 0.55 * aSeed) * easeOut * (1.0 - smoothM);
+          vec2 blastedPos = spherePos + outDir * burstDist;
+
+          pos = mix(blastedPos, aTarget, smoothM);
+
+          // Gentle swirl during the blast-to-portrait transition
+          float swirlStrength = sin(mProg * 3.14159) * 14.0 * (0.4 + 0.6 * aSeed);
+          vec2 tangent = vec2(-outDir.y, outDir.x);
+          pos += tangent * swirlStrength * 0.25;
+
           if (aDust > 0.5) {
             float floatAngle = uTime * 0.011 + aSeed * 62.83;
             pos += vec2(cos(floatAngle), sin(floatAngle * 1.25)) * (3.5 * smoothM);
@@ -311,12 +365,12 @@
             }
           }
 
+          float blastFlash = exp(-sinceBlast * 0.06) * 0.55;
           float starPulse = pow(max(0.0, sin(uTime * 0.024 + aSeed * 94.24)), 4.0);
           float twinkle = aDust > 0.5 ? (0.85 + 0.5 * starPulse) : (0.96 + 0.1 * sin(uTime * 0.018 + aSeed * 62.83));
-          vColor = aColor * twinkle * 1.18;
-          vAlpha = uTime < gatherDelay
-            ? 0.0
-            : (aDust > 0.5 ? clamp(0.55 + 0.42 * starPulse, 0.0, 0.98) : 0.95);
+          vColor = aColor * (twinkle * 1.18 + blastFlash);
+          sizeMult = 1.0 + blastFlash * 0.45;
+          vAlpha = aDust > 0.5 ? clamp(0.55 + 0.42 * starPulse, 0.0, 0.98) : 0.95;
         }
 
         vec2 clip = vec2(
@@ -325,7 +379,7 @@
         );
 
         gl_Position = vec4(clip, 0.0, 1.0);
-        gl_PointSize = clamp(aSize * sizeMult, 1.2, 4.4);
+        gl_PointSize = clamp(aSize * sizeMult, 1.2, 5.2);
       }
     `;
 
@@ -367,7 +421,7 @@
       uRes: gl.getUniformLocation(prog, "uRes"),
       uTime: gl.getUniformLocation(prog, "uTime"),
       uGatherEnd: gl.getUniformLocation(prog, "uGatherEnd"),
-      uRotateEnd: gl.getUniformLocation(prog, "uRotateEnd"),
+      uBlastTime: gl.getUniformLocation(prog, "uBlastTime"),
       uRotY: gl.getUniformLocation(prog, "uRotY"),
       uTiltX: gl.getUniformLocation(prog, "uTiltX"),
       uSphereRadius: gl.getUniformLocation(prog, "uSphereRadius"),
@@ -569,23 +623,28 @@
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
     let t = 0;
-    const GATHER_END = 165;
-    const ROTATE_END = 470;
+    const GATHER_END = 150;
 
     function render() {
       t++;
       gl.clearColor(0.0, 0.0, 0.0, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT);
 
+      if (!blasted && !hintShown && t > GATHER_END) {
+        hintShown = true;
+        sphereHint.classList.remove("hidden");
+        requestAnimationFrame(() => sphereHint.classList.add("visible"));
+      }
+
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const sphereRadius = Math.min(canvas.width, canvas.height) * 0.38;
-      const rotY = t * 0.011;
+      const rotY = t * (blasted ? 0.005 : 0.012);
       const tiltX = 0.34;
 
       gl.uniform2f(locs.uRes, canvas.width, canvas.height);
       gl.uniform1f(locs.uTime, t);
       gl.uniform1f(locs.uGatherEnd, GATHER_END);
-      gl.uniform1f(locs.uRotateEnd, ROTATE_END);
+      gl.uniform1f(locs.uBlastTime, blastTime);
       gl.uniform1f(locs.uRotY, rotY);
       gl.uniform1f(locs.uTiltX, tiltX);
       gl.uniform1f(locs.uSphereRadius, sphereRadius);
@@ -597,6 +656,21 @@
       requestAnimationFrame(render);
     }
 
+    function triggerSphereBlast(e) {
+      if (!started || blasted) return;
+      const cx = window.innerWidth * 0.5;
+      const cy = window.innerHeight * 0.5;
+      const hitRadius = Math.min(window.innerWidth, window.innerHeight) * 0.46;
+      const dx = e.clientX - cx;
+      const dy = e.clientY - cy;
+      if (Math.hypot(dx, dy) <= hitRadius) {
+        blasted = true;
+        blastTime = t;
+        sphereHint.classList.remove("visible");
+        sphereHint.classList.add("hidden");
+      }
+    }
+
     function updatePointer(e) {
       pointer.x = e.clientX;
       pointer.y = e.clientY;
@@ -605,7 +679,6 @@
 
     continueArrowBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      updatePointer(e);
       if (!started && ready) {
         started = true;
         touchPage.classList.add("fade-out");
@@ -617,7 +690,9 @@
     });
 
     window.addEventListener("pointerdown", (e) => {
-      if (started) updatePointer(e);
+      if (!started) return;
+      updatePointer(e);
+      triggerSphereBlast(e);
     });
     window.addEventListener("pointermove", (e) => {
       if (started) updatePointer(e);
